@@ -1,0 +1,650 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>하이퍼 에코-아키텍트: 11대 메가 에코 서킷</title>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Orbitron:wght=500;700;900&family=Pretendard:wght=400;600;700&display=swap');
+
+        /* iOS 높이 호환성 최신 dvh 패치 */
+        html {
+            height: 100%;
+        }
+
+        body {
+            font-family: 'Pretendard', sans-serif;
+            background: radial-gradient(circle at center, #050914 0%, #000205 100%);
+            color: #f0f6fc;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 100vh;
+            min-height: 100dvh; /* 아이폰 주소창 다이내믹 대응 */
+            margin: 0;
+            padding: 20px;
+            box-sizing: border-box;
+            overflow-x: hidden;
+            transition: background 0.5s ease;
+        }
+
+        body.emergency-mode {
+            background: radial-gradient(circle at center, #2c0211 0%, #050002 100%);
+        }
+
+        #game-container {
+            background: rgba(10, 18, 36, 0.85);
+            max-width: 1050px;
+            width: 100%;
+            border-radius: 24px;
+            padding: 30px;
+            box-shadow: 0 0 50px rgba(0, 240, 255, 0.1);
+            border: 1px solid rgba(0, 240, 255, 0.15);
+            backdrop-filter: blur(15px);
+            -webkit-backdrop-filter: blur(15px);
+            display: flex;
+            gap: 30px;
+            box-sizing: border-box;
+        }
+
+        .left-panel { flex: 1.3; display: flex; flex-direction: column; justify-content: center; }
+        .right-panel { flex: 0.9; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(2, 6, 12, 0.7); border-radius: 20px; border: 1px dashed rgba(0,240,255,0.2); padding: 20px; position: relative;}
+
+        h1 {
+            font-family: 'Orbitron', sans-serif;
+            color: #00ff96; font-size: 20px; margin: 0;
+            text-shadow: 0 0 10px rgba(0, 255, 150, 0.3);
+        }
+
+        .progress {
+            font-family: 'Orbitron', sans-serif; font-size: 11px; color: #00f0ff; margin-bottom: 12px;
+        }
+
+        #building-simulation-space {
+            width: 100%;
+            height: 340px;
+            position: relative;
+            display: flex;
+            justify-content: center;
+            align-items: flex-end;
+            perspective: 800px;
+            -webkit-perspective: 800px;
+            margin-bottom: 15px;
+        }
+
+        .cyber-tower {
+            width: 120px;
+            height: 260px;
+            background: linear-gradient(to top, rgba(0, 240, 255, 0.05), rgba(0, 240, 255, 0.15));
+            border: 2px solid rgba(0, 240, 255, 0.3);
+            border-bottom: none;
+            position: relative;
+            transform-style: preserve-3d;
+            -webkit-transform-style: preserve-3d;
+            transition: all 0.5s ease;
+            box-shadow: 0 0 15px rgba(0, 240, 255, 0.1);
+        }
+
+        .cyber-tower::before {
+            content: ''; position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: linear-gradient(rgba(0,240,255,0.15) 1px, transparent 1px);
+            background-size: 100% 20px;
+        }
+
+        /* 외벽 (Facade) */
+        .part-facade {
+            position: absolute; top: -5px; left: -10px; width: 136px; height: 270px;
+            border: 2px solid rgba(0, 255, 150, 0); background: rgba(0, 255, 150, 0);
+            transition: all 0.6s ease; pointer-events: none; border-radius: 4px;
+        }
+        .part-facade.installed {
+            border-color: rgba(0, 255, 150, 0.8); background: rgba(0, 255, 150, 0.05);
+            box-shadow: 0 0 20px rgba(0, 255, 150, 0.2);
+        }
+        .part-facade.failed {
+            border-color: rgba(255, 50, 50, 0.8); 
+            background: repeating-linear-gradient(45deg, rgba(255, 0, 0, 0.05), rgba(255, 0, 0, 0.05) 10px, transparent 10px, transparent 20px);
+            box-shadow: inset 0 0 20px rgba(255, 0, 85, 0.3);
+        }
+
+        /* 차양막 (Louvers) */
+        .part-louvers {
+            position: absolute; top: 20px; left: 10px; width: 100px; height: 220px;
+            display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px;
+            opacity: 0.05; transition: all 0.5s ease;
+        }
+        .part-louvers.installed { opacity: 1; }
+        .louver-blade { background: rgba(0, 240, 255, 0.2); border-bottom: 2px solid #00f0ff; height: 15px; transition: all 0.5s ease; }
+        .part-louvers.installed .louver-blade { background: rgba(0, 255, 150, 0.4); border-color: #00ff96; animation: blindMove 2s infinite alternate;}
+        @keyframes blindMove { 0% { transform: scaleY(0.3); } 100% { transform: scaleY(1); } }
+        
+        .part-louvers.failed { opacity: 1; }
+        .part-louvers.failed .louver-blade { background: rgba(255, 0, 85, 0.4); border-color: #ff0055; }
+        .part-louvers.failed .louver-blade:nth-child(even) { transform: rotate(15deg) scaleY(0.6); }
+        .part-louvers.failed .louver-blade:nth-child(odd) { transform: rotate(-20deg) scaleY(0.4); margin-top: 5px; }
+
+        /* BIPV (태양광) */
+        .part-bipv {
+            position: absolute; top: 40px; right: -18px; width: 12px; height: 16px;
+            background: #1e293b; border: 1px solid #475569;
+            transition: all 0.6s ease; transform: rotateY(45deg); opacity: 0.3;
+        }
+        .part-bipv.installed {
+            height: 180px; background: linear-gradient(#0f172a, #0284c7);
+            border-color: #38bdf8; opacity: 1; box-shadow: 0 0 15px rgba(56, 189, 248, 0.6); clip-path: none;
+        }
+        .part-bipv.failed {
+            height: 180px; background: linear-gradient(#2a0f0f, #8b0000);
+            border-color: #ff3333; opacity: 1; box-shadow: inset 0 0 10px #000;
+            clip-path: polygon(0 0, 100% 0, 90% 30%, 100% 40%, 80% 100%, 0 100%, 15% 60%, 0 40%);
+        }
+
+        /* 회로망 (Circuit) */
+        .part-circuit {
+            position: absolute; bottom: 0; left: 50%; transform: translateX(-50%);
+            width: 190px; height: 10px; border-top: 2px dashed rgba(0, 240, 255, 0.2);
+            transition: all 0.5s ease;
+        }
+        .part-circuit.installed-smart { border-color: #00ff96; box-shadow: 0 0 10px #00ff96; border-top-style: dashed; }
+        .part-circuit.installed-micro { border-color: #a855f7; box-shadow: 0 0 15px #a855f7; border-top-style: dashed; animation: circuitPulse 1s infinite; }
+        @keyframes circuitPulse { 0% { opacity: 0.6; } 100% { opacity: 1; } }
+
+        .part-circuit.failed { 
+            border-color: #ff0055; box-shadow: 0 0 15px #ff0055; 
+            border-top: 2px dashed #ff0055; animation: circuitGlitch 0.15s infinite; 
+        }
+        @keyframes circuitGlitch { 
+            0% { transform: translateX(-50%) translateY(2px) skewX(5deg); opacity: 1; } 
+            100% { transform: translateX(-50%) translateY(-2px) skewX(-5deg); opacity: 0.5; } 
+        }
+
+        /* 배터리 (ESS) */
+        .part-ess {
+            position: absolute; top: -25px; left: 35px; width: 50px; height: 22px;
+            background: #334155; border: 1px solid #475569; border-radius: 4px;
+            transition: all 0.5s ease; opacity: 0.3; text-align: center; font-size: 9px; font-family: 'Orbitron'; line-height: 22px;
+        }
+        .part-ess.installed {
+            background: #042f2e; border-color: #14b8a6; color: #14b8a6; opacity: 1;
+            box-shadow: 0 0 12px rgba(20, 184, 166, 0.6);
+        }
+        .part-ess.failed {
+            background: #3a0000; border-color: #ff0055; color: #ff0055; opacity: 1;
+            box-shadow: 0 0 15px rgba(255, 0, 85, 0.8); animation: shake 0.3s infinite;
+        }
+        @keyframes shake { 0% { transform: translate(1px, 1px) rotate(0deg); } 50% { transform: translate(-1px, -1px) rotate(-2deg); } 100% { transform: translate(1px, -1px) rotate(2deg); } }
+
+        /* AI 코어 */
+        .part-ai-core {
+            position: absolute; top: 45%; left: 50%; transform: translate(-50%, -50%) scale(0);
+            width: 42px; height: 42px; background: radial-gradient(circle, #00ff96 0%, transparent 70%);
+            border-radius: 50%; transition: all 0.7s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+            z-index: 10;
+        }
+        .part-ai-core.installed {
+            transform: translate(-50%, -50%) scale(1); border: none;
+            animation: coreBlink 1.5s infinite alternate;
+        }
+        @keyframes coreBlink { 0% { opacity: 0.4; transform: translate(-50%, -50%) scale(0.8); } 100% { opacity: 1; transform: translate(-50%, -50%) scale(1.2); box-shadow: 0 0 25px #00ff96;} }
+        
+        .part-ai-core.failed {
+            transform: translate(-50%, -50%) scale(1.1);
+            background: radial-gradient(circle, #ff0055 0%, transparent 70%);
+            border: 2px dashed #ff0055; animation: errorBlink 0.15s infinite;
+        }
+        @keyframes errorBlink { 0% { opacity: 0.5; transform: translate(-50%, -50%) scale(0.9) skewX(10deg); } 100% { opacity: 1; transform: translate(-50%, -50%) scale(1.3) skewX(-10deg); box-shadow: 0 0 30px #ff0055;} }
+
+        /* 피드백 화재 이펙트 */
+        .part-burn {
+            position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+            background: radial-gradient(circle, rgba(255,0,85,0.4) 0%, transparent 80%);
+            opacity: 0; transition: all 0.3s; pointer-events: none;
+            border-radius: 4px;
+        }
+        .part-burn.active { opacity: 1; animation: fireFlicker 0.2s infinite alternate; }
+        @keyframes fireFlicker { 0% { opacity: 0.6; } 100% { opacity: 1; } }
+
+        #building-status-display {
+            font-size: 12.5px; color: #94a3b8; text-align: center; line-height: 1.5; min-height: 45px;
+            padding: 10px; background: rgba(0,0,0,0.4); border-radius: 10px; width: 90%;
+            box-sizing: border-box;
+        }
+
+        #emergency-banner {
+            background: linear-gradient(90deg, #ff0055, #990022); color: white;
+            padding: 10px; border-radius: 10px; font-size: 13px; font-weight: bold;
+            margin-bottom: 12px; display: none; text-align: center; font-family: 'Orbitron';
+        }
+
+        #question-text {
+            font-size: 14.5px; line-height: 1.6; margin-bottom: 15px;
+            background: rgba(16, 29, 54, 0.7); padding: 16px; border-radius: 12px;
+            border-left: 5px solid #00f0ff; text-align: left;
+        }
+        #question-text.emergency-bar { border-left-color: #ff0055; }
+
+        .choice-btn {
+            display: block; width: 100%; padding: 11px 14px; margin-bottom: 8px;
+            border: 1px solid rgba(0, 240, 255, 0.15); background: rgba(13, 23, 42, 0.9);
+            color: #cbd5e1; border-radius: 10px; font-size: 13px; cursor: pointer;
+            transition: all 0.2s ease; text-align: left;
+            position: relative; z-index: 20; 
+            touch-action: manipulation;
+            -webkit-tap-highlight-color: transparent;
+        }
+        .choice-btn:hover:not(:disabled) {
+            background: rgba(0, 240, 255, 0.08); border-color: #00f0ff; color: #fff;
+            transform: translateX(4px);
+        }
+        .choice-btn:disabled { cursor: not-allowed; opacity: 0.5; transform: none; }
+
+        #feedback-area {
+            display: none; background: rgba(9, 23, 48, 0.95); border: 1px solid #00f0ff;
+            border-radius: 12px; padding: 15px; margin-top: 10px; text-align: left;
+        }
+        #feedback-title { font-weight: bold; font-size: 14px; margin-bottom: 5px; }
+        #feedback-desc { font-size: 12.5px; color: #94a3b8; margin-bottom: 10px; line-height: 1.5; }
+        
+        .next-btn {
+            background: linear-gradient(135deg, #00ff96 0%, #00f0ff 100%);
+            color: #040914; font-weight: 700; border: none; padding: 10px 22px;
+            font-size: 12.5px; border-radius: 6px; cursor: pointer; display: block; margin-left: auto;
+            touch-action: manipulation;
+        }
+
+        #result-screen { display: none; width: 100%; text-align: center; padding: 20px 0;}
+        .score { font-family: 'Orbitron', sans-serif; font-size: 55px; font-weight: 900; color: #00ff96; text-shadow: 0 0 20px rgba(0,255,150,0.4); margin: 10px 0;}
+        
+        /* 🔥 패드 및 모바일 반응형 완벽 보정 (Safari 매칭) 🔥 */
+        @media (max-width: 900px) {
+            body {
+                align-items: flex-start;
+                padding: 15px;
+                height: auto;
+            }
+            #game-container {
+                flex-direction: column;
+                gap: 20px;
+                padding: 20px;
+                margin-top: 10px;
+                margin-bottom: 20px;
+            }
+            .left-panel {
+                order: 2;
+                flex: none;
+            }
+            .right-panel {
+                order: 1;
+                flex: none;
+                width: 100%;
+                padding: 15px 10px;
+                box-sizing: border-box;
+            }
+            /* 💡 Safari 버그 방지: 3D 오브젝트 자체를 scale하지 않고 부모 스테이지를 스케일링 */
+            #building-simulation-space {
+                height: 290px;
+                transform: scale(0.9);
+                transform-origin: bottom center;
+                margin-bottom: 5px;
+            }
+            .cyber-tower {
+                transform: none !important;
+            }
+        }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div class="left-panel" id="quiz-screen">
+        <h1 id="theme-title">아키텍처 로딩 제어판</h1>
+        <div class="progress" id="progress">PROCESS: 0 / 11</div>
+        
+        <div id="emergency-banner">⚠ CORE SYSTEM ALARM</div>
+        <div id="question-text">모듈 로딩 중...</div>
+        <div id="choices-container"></div>
+
+        <div id="feedback-area">
+            <div id="feedback-title">검증 로그</div>
+            <p id="feedback-desc">로그 데이터</p>
+            <button class="next-btn" onclick="nextQuestion()">다음 인프라 공정 진행 ➔</button>
+        </div>
+    </div>
+
+    <div class="right-panel" id="visual-panel">
+        <div style="font-family:'Orbitron'; font-size:11px; color:#00f0ff; letter-spacing:1px; margin-bottom:15px; text-align:center;">REAL-TIME STRUCTURAL MODEL</div>
+        
+        <div id="building-simulation-space">
+            <div class="cyber-tower" id="main-tower">
+                <div class="part-facade" id="p-facade"></div>
+                <div class="part-louvers" id="p-louvers">
+                    <div class="louver-blade"></div><div class="louver-blade"></div><div class="louver-blade"></div>
+                    <div class="louver-blade"></div><div class="louver-blade"></div><div class="louver-blade"></div>
+                    <div class="louver-blade"></div><div class="louver-blade"></div><div class="louver-blade"></div>
+                </div>
+                <div class="part-bipv" id="p-bipv"></div>
+                <div class="part-ess" id="p-ess">ESS</div>
+                <div class="part-ai-core" id="p-ai"></div>
+                <div class="part-burn" id="p-burn"></div>
+            </div>
+            <div class="part-circuit" id="p-circuit"></div>
+        </div>
+
+        <div id="building-status-display">인프라 코어: 연결 대기 중</div>
+    </div>
+
+    <div id="result-screen">
+        <h1>📊 에코 아키텍처 연산 시뮬레이션 종료</h1>
+        <div class="score" id="final-score">0점</div>
+        <p id="result-message" style="line-height: 1.7; text-align: left; background: rgba(255,255,255,0.04); padding: 22px; border-radius: 12px; white-space: pre-wrap; font-size:14px; max-width:750px; margin: 0 auto;"></p>
+        <button class="next-btn" style="margin: 25px auto 0 auto; padding: 14px 40px; font-size:15px; border-radius:30px;" onclick="startGame()">새 인프라 서킷 가동</button>
+    </div>
+</div>
+
+<script>
+    const quizData = [
+        {
+            theme: "외벽 설계 (고성능 이중 외피)",
+            part: "facade",
+            question: "[난이도 ⭐] 여름철 폭염과 겨울철 한파를 동시에 방어하면서 건물의 기본 단열 성능을 끌어올릴 외벽 구조는?",
+            choices: [
+                { text: "건물 유리벽을 일정한 간격을 두고 두 겹으로 설치한 뒤, 그 사이 공기층의 흐름을 제어한다.", isCorrect: true, status: "🔋 이중 외피 조립 완료: 건물 전면에 가변형 공기 단열층이 확보되었습니다.", feedback: "정답입니다! 두 유리 사이의 공기 공간이 여름에는 열기를 빼내고 겨울에는 온기를 품는 완충 지대 역할을 수행합니다." },
+                { text: "외벽 유리를 빈틈없이 밀봉한 뒤 유리의 두께를 기존보다 3배 이상 두껍게 통유리로 통일한다.", isCorrect: false, status: "💥 설계 오류: 햇빛에 의한 열이 내부에 갇혀 여름철 실내 온도가 폭증합니다.", feedback: "오답입니다! 단순히 통유리를 두껍게만 만들면 한 번 들어온 태양열이 빠져나가지 못하는 온실 효과가 발생합니다." },
+                { text: "건물 외벽 전체에 거울처럼 빛을 반사하는 거대한 은박 단열 필름을 영구적으로 밀착하여 부착한다.", isCorrect: false, status: "💥 시각 교란: 외부 빛 반사로 주변 건물의 시야를 방해하고 겨울철 난방 효율이 급감합니다.", feedback: "오답입니다! 상시 반사 필름은 태양 빛이 꼭 필요한 겨울철에도 열을 차단해 난방비를 폭등시킵니다." },
+                { text: "바람이 잘 통하도록 사방의 유리창을 모두 없애고 단열재로 채워진 조립식 벽면으로 교체한다.", isCorrect: false, status: "💥 인프라 마비: 채광과 환기가 완전히 차단되어 대형 조명 및 강제 공조 장치 전력 소모가 폭증합니다.", feedback: "오답입니다! 창문을 없애면 조명 및 내부 환기를 위한 기계 가동으로 오히려 전기에너지가 낭비됩니다." }
+            ]
+        },
+        {
+            theme: "광학 제어 (가변형 차양 시스템)",
+            part: "louvers",
+            question: "[난이도 ⭐] 유리창을 뚫고 들어오는 강한 직사광선 때문에 냉방 부하가 치솟고 있습니다. 가장 효과적인 차단 방식은?",
+            choices: [
+                { text: "실내 유리창 안쪽에 빛을 차단하는 고성능 암막 블라인드를 달아 센서로 조절한다.", isCorrect: false, status: "💥 제어 왜곡: 빛이 이미 유리를 뚫고 실내로 들어와 블라인드를 달아도 열기가 방 안에서 맴둡니다.", feedback: "오답입니다! 실내에 설치한 커튼이나 블라인드는 유리를 통과해 들어온 열을 막지 못해 실내 온도를 낮추는 데 한계가 있습니다." },
+                { text: "건물 바깥쪽 외벽에 일조량 센서와 연동되어 실시간으로 각도가 변하는 날개 모양 차양막을 설치한다.", isCorrect: true, status: "⛅ 가변형 차양막 조립 완료: 외벽 전면에 자동 제어형 외부 블라인드가 결합되었습니다.", feedback: "정답입니다! 햇빛이 건물 유리에 닿기 전, 건물 '바깥쪽'에서 미리 각도를 조절해 그림자를 만드는 것이 열 차단에 훨씬 유리합니다." },
+                { text: "하루 종일 빛을 일정한 수준으로 부드럽게 만들어주는 반투명 유리창으로 전면 교체한다.", isCorrect: false, status: "💥 연산 오류: 기후 변화나 시간대에 따른 일조량 변화에 능동적으로 대처할 수 없습니다.", feedback: "오답입니다! 고정식 반투명 유리는 흐린 날이나 겨울철에 유입되어야 할 자연 채광과 열까지 차단하는 단점이 있습니다." },
+                { text: "건물 주변에 사계절 내내 울창하게 그늘을 만들어 주는 인공 거대 구조물을 높게 세운다.", isCorrect: false, status: "💥 부지 훼손: 과도한 외부 구조물 비용이 발생하며, 겨울철에 필요한 태양열까지 사시사철 가리게 됩니다.", feedback: "오답입니다! 유동적인 일조량 제어가 불가능한 거대 구조물은 계절별 기후 변화에 대응할 수 없습니다." }
+            ]
+        },
+        {
+            theme: "자체 발전 (건물 일체형 태양광, BIPV)",
+            part: "bipv",
+            question: "[난이도 ⭐⭐] 도심 한복판이라 옥상 면적이 좁아 대형 태양광 판을 설치할 곳이 없습니다. 공간을 새로 확보할 대안은?",
+            choices: [
+                { text: "건물 옥상 정원의 나무와 조경을 모두 깎아내고 그 자리에 일반 실리콘 태양광 패널을 가득 채운다.", isCorrect: false, status: "💥 생태 파괴: 녹지가 사라져 도심 열섬 현상이 일어나고 건물 하부 냉방 에너지 소모가 늘어납니다.", feedback: "오답입니다! 친환경 녹지를 파괴하고 패널을 까는 것은 도심 온도를 낮춰주는 열섬 방지 기능을 일게 만듭니다." },
+                { text: "기존 건물 외벽 마감재 위에 두꺼운 일반 태양광 발전판을 앙카 볼트로 단단하게 덧붙여 고정한다.", isCorrect: false, status: "💥 하중 경보: 강풍이 불 때 고정 장치 탈락 위험이 있으며 건물의 무게 중심이 외곽으로 쏠립니다.", feedback: "오답입니다! 이는 자재 자체를 대체하는 기술이 아니며 가중 하중 및 미관 손상, 낙하 위험 등의 리스크가 있습니다." },
+                { text: "창문 유리가 들어갈 자리나 외벽 마감재 자재 자체에 태양광 소자를 융합해 건물 표면 전체를 발전소로 쓴다.", isCorrect: true, status: "☀️ BIPV 스킨 연동: 건물 마감재 자체가 고성능 친환경 전력 발전 유닛으로 변환되었습니다.", feedback: "정답입니다! 이것이 '건물 일체형 태양광(BIPV)'입니다. 건축 자재와 태양광 패널이 하나로 합쳐져 공간을 낭비하지 않습니다." },
+                { text: "건물 앞 보도블록과 주차장 바닥 전체에 강화유리로 덮인 특수 태양광 패널을 깔아 배치한다.", isCorrect: false, status: "💥 발전 저하: 지나다니는 사람들과 차량, 먼지에 의해 그림자가 지고 패널이 오염되어 효율이 급감합니다.", feedback: "오답입니다! 바닥면은 그림자가 많이 지고 오염에 취약하여 벽면이나 지붕에 비해 발전 효율이 크게 떨어집니다." }
+            ]
+        },
+        {
+            theme: "순환 자재 (바이오 플라스틱)",
+            part: "facade",
+            question: "[난이도 ⭐⭐] 내부 인테리어와 마감재를 교체할 시기가 되었습니다. 제조부터 폐기까지 탄소 배출량을 최소화할 대안은?",
+            choices: [
+                { text: "옥수수나 사탕수수 등 식물 성분 추출물로 만든 친환경 바이오 자재를 가공해 내장재로 사용한다.", isCorrect: true, status: "🌱 친환경 스킨 보완: 내부 마감재가 유해물질이 없고 폐기 시 자연 분해되는 구조로 변경되었습니다.", feedback: "정답입니다! 바이오 플라스틱은 석유 대신 식물 자원을 사용하므로 생산 시 탄소 배출이 적고 폐기 시에도 분해가 빠릅니다." },
+                { text: "폐플라스틱을 고온으로 완전히 녹여 유해 성분을 날려버린 단단한 재생 수지 블록을 전면 배치한다.", isCorrect: false, status: "💥 가스 감지: 고온 재가공 과정에서 미세한 유해 물질이 잔존하여 실내 공기 질 등급이 하락합니다.", feedback: "오답입니다! 폐플라스틱 단순 재활용은 내장재로 쓸 때 휘발성 유기화합물 등 실내 공기 오염 문제를 일으킬 수 있습니다." },
+                { text: "기존 플라스틱에 고무 성분을 다량 합성하여 100년 동안 썩거나 부서지지 않는 초강력 자재를 만들어 쓴다.", isCorrect: false, status: "💥 환경 누적: 수명이 다해 철거할 때 영원히 썩지 않는 거대한 산업 폐기물로 남아 청구 비용이 폭증합니다.", feedback: "오답입니다! 분해되지 않고 오래만 가는 합성 자재는 결국 수명이 다했을 때 심각한 환경 오염을 유발합니다." },
+                { text: "일반 석유계 플라스틱 표면에 녹색 천연 식물성 염료를 얇게 코팅하여 햇빛에 의한 노화를 막는다.", isCorrect: false, status: "💥 외관 왜곡: 내부 뼈대는 결국 석유계 플라스틱이므로 탄소 배출량 감소와 자원 순환에 아무런 도움이 안 됩니다.", feedback: "오답입니다! 표면 코팅만 친환경으로 바꾸는 것은 눈속임일 뿐 실제 탄소 배출 저감 효과는 미미합니다." }
+            ]
+        },
+        {
+            theme: "정밀 데이터 (IoT 센서 기반 제어)",
+            part: "louvers",
+            question: "[난이도 ⭐⭐⭐] 건물 내부의 빈방이나 쓰지 않는 구역에서 에너지가 새어나가고 있습니다. 가장 정밀 차단 방식은?",
+            choices: [
+                { text: "각 방의 출입문에 일정한 시간마다 전원을 강제로 온/오프하는 자동 타이머 스위치를 연동한다.", isCorrect: false, status: "💥 불만 폭주: 회의나 업무가 길어질 때도 시간에 맞춰 전등과 공조기가 꺼져 업무 효율이 저하됩니다.", feedback: "오답입니다! 단순 시간제 타이머는 실제 사람의 재실 여부나 방 안의 실시간 상태 변화를 반영하지 못합니다." },
+                { text: "중앙 현관과 복도에 고성능 열화상 카메라를 설치해 층별 평균 온도를 토대로 에너지를 배분한다.", isCorrect: false, status: "💥 연산 사각: 개별 방 내부의 미세한 인원 변동이나 국소적인 온도 변화를 잡아내지 못해 에너지가 낭비됩니다.", feedback: "오답입니다! 대형 카메라 하나로는 밀폐된 개별 방 안에서 일어나는 세밀한 에너지 낭비를 잡아낼 수 없습니다." },
+                { text: "실내 곳곳에 사람의 미세한 움직임, 이산화탄소 농도, 온습도를 실시간 측정하는 소형 무선 센서들을 촘촘히 배치한다.", isCorrect: true, status: "📡 정밀 센서망 가동: 실내 유동 인구 분석을 기반으로 한 스마트 전력 차단 알고리즘이 활성화되었습니다.", feedback: "정답입니다! 초소형 IoT 센서들이 수집한 정밀 데이터를 기반으로 사람이 없는 방의 전력과 공조를 칼같이 차단합니다." },
+                { text: "소비 전력이 높은 대형 가전제품이나 복사기 콘센트에 수동 전원 차단 버튼을 달아 직원이 끄게 한다.", isCorrect: false, status: "💥 인적 오류: 직원의 부주의나 망각으로 인해 퇴근 시간 이후에도 장비들이 켜져 있는 현상이 반복됩니다.", feedback: "오답입니다! 인간의 수동 조작에 의존하는 방식은 정밀하고 지속적인 실시간 데이터 제어를 수행할 수 없습니다." }
+            ]
+        },
+        {
+            theme: "지속 가능한 저장 (친환경 배터리 소재)",
+            part: "ess",
+            question: "[난이도 ⭐⭐⭐] 대용량 에너지 저장을 위해 배터리를 선택해야 합니다. 자원 고갈 위험이 적고 화재로부터 안전한 소재는?",
+            choices: [
+                { text: "성능과 효율이 전 세계적으로 가장 검증된 리튬과 코발트 성분을 극한으로 압축한 고밀도 배터리를 쓴다.", isCorrect: false, status: "💥 폭발 리스크: 과충전 시 화재 위험이 크고, 희귀 광물 가격 변동에 따라 유지비용이 불안정해집니다.", feedback: "오답입니다! 리튬과 코발트는 매장량이 적어 자원 고갈 위험이 크고 열폭주로 인한 대형 화재 위험이 비교적 높습니다." },
+                { text: "자연계에 흔하고 독성이 없는 소금(나트륨)이나 친환경 유기물 기반의 새로운 친환경 소재 코어를 선택한다.", isCorrect: true, status: "🔋 청정 배터리 충전: 자원 고갈과 화재 위험이 없는 친환경 핵심 배터리가 ESS 내부에 안착했습니다.", feedback: "정답입니다! 나트륨(소금)이나 유기물 기반 배터리는 원료를 구하기 쉽고, 열적으로 매우 안정적이어서 에코 빌딩에 적합합니다." },
+                { text: "무겁고 단단한 납과 카드뮴 배터리를 채택하되, 외부 유출을 막기 위해 두꺼운 콘크리트 박스로 밀봉한다.", isCorrect: false, status: "💥 중금속 경보: 성능 저하가 빠르고, 향후 폐기할 때 심각한 토양 및 수질 오염을 유발하여 규제 대상이 됩니다.", feedback: "오답입니다! 납이나 카드뮴 같은 중금속 소재는 친환경 빌딩의 자원 순환 및 청정 기준에 절대 부합할 수 없습니다." },
+                { text: "배터리 셀 내부에 친환경 식물성 압착 기름을 가득 채워 쇼트가 나도 불이 붙지 않는 냉각 배터리를 쓴다.", isCorrect: false, status: "💥 효율 저하: 기름의 저항 때문에 전류 흐름이 방해를 받아 전 전실의 배터리 충방전 효율이 바닥으로 떨어집니다.", feedback: "오답입니다! 단순히 내부를 기름으로 채우는 방식은 전기화학적 성능을 떨어뜨려 배터리로서 제 기능을 못 하게 만듭니다." }
+            ]
+        },
+        {
+            theme: "에너지 저수지 (ESS)",
+            part: "ess",
+            question: "[난이도 ⭐⭐⭐⭐] 낮 동안 태양광 발전으로 쓰고 남은 대규모 전력이 발생했습니다. 버리지 않고 밤에 재활용하려면?",
+            choices: [
+                { text: "전력이 남을 때마다 지하의 비상용 양수 모터를 돌려 물을 옥상 탱크로 채운 뒤, 밤에 떨어뜨려 수력 발전을 한다.", isCorrect: false, status: "💥 구조 균열: 수백 톤의 수압 무게와 진동으로 인해 건물의 최상층 타워 골조 기둥에 피로 균열이 일어납니다.", feedback: "오답입니다! 빌딩 구조 내에서 물을 끌어올려 낙차를 이용하는 방식은 무게 하중과 진동 리스크가 커 위험합니다." },
+                { text: "낮에 남는 전기를 주변의 전력 소비가 많은 이웃 건물들에게 실시간으로 송전해 마일리지를 저축한다.", isCorrect: false, status: "💥 송전 손실: 외부 전력망을 거치는 동안 중간 유실되는 전기가 너무 많아 정작 밤에 되돌려 받을 양이 부족해집니다.", feedback: "오답입니다! 실시간 송전은 외부 선로의 저항 등으로 인해 손실이 크며, 원할 때 꺼내 쓰는 안정적인 저장이 불가능합니다." },
+                { text: "낮 동안 건물 내의 모든 냉난방기와 환기팬을 한계치까지 가동해 건물 콘크리트 자체에 냉기를 미리 가두어 둔다.", isCorrect: false, status: "💥 에너지 과소비: 낮 동안의 과도한 가동으로 에너지가 낭비되며, 밤이 되기 전에 내부 열기가 다시 차오릅니다.", feedback: "오답입니다! 건물 자체를 과도하게 예냉하는 것은 정밀 제어가 불가능하며 오히려 불필요한 전력 낭비를 초래합니다." },
+                { text: "건물 지하 안전 구역에 고밀도 배터리 유닛 시스템(ESS)을 구축하여 초과 전류를 급속 이송해 저장한다.", isCorrect: true, status: "📦 ESS 보조 저장고 활성화: 낮의 태양광 에너지를 온전히 압축 보관하는 저수지 시스템이 가동됩니다.", feedback: "정답입니다! 'ESS(에너지 저장 시스템)'는 불규칙하게 생산되는 친환경 에너지를 담아두었다가 필요할 때 꺼내 쓰는 거대 배터리입니다." }
+            ]
+        },
+        {
+            theme: "통합 소프트웨어 (건물 에너지 관리 시스템, BEMS)",
+            part: "ai",
+            question: "[난이도 ⭐⭐⭐⭐] 설비, 조명, 배터리 등 수많은 장치들이 각자 따로 돌아가 전력 낭비가 심합니다. 이를 하나로 묶어 최적화하려면?",
+            choices: [
+                { text: "매달 나오는 요금 고지서를 분석해 부서별 전기 사용 한계치 지침을 내려주는 회계용 정산 프로그램을 도입한다.", isCorrect: false, status: "💥 연산 지연: 이미 소모된 과거의 데이터만 분석할 뿐, 지금 이 순간 새어 나가는 실시간 전력은 막지 못합니다.", feedback: "오답입니다! 사후 고지서 분석 프로그램은 실시간 변동하는 건물 내 설비들을 유기적으로 제어할 수 없습니다." },
+                { text: "건물 내부의 모든 전력 흐름, 설비 가동 상태, 배터리 잔량을 실시간 모니터링하고 스스로 최적 제어하는 전용 소프트웨어를 가동한다.", isCorrect: true, status: "💻 BEMS 소프트웨어 연동: 건물 전체의 에너지 핏줄을 한눈에 감시하고 통제하는 지능형 모니터가 켜졌습니다.", feedback: "정답입니다! 이것이 'BEMS(건물 에너지 관리 시스템)'입니다. 건물 전체의 에너지 흐름을 가시화하고 제어하는 두뇌 역할을 합니다." },
+                { text: "외부 전력 공기업의 중앙 관제소에 우리 건물 제어 권한을 통째로 넘겨 원격으로 제어해 달라고 요청한다.", isCorrect: false, status: "💥 보안 취약: 건물 내부의 세부 기후 특성이나 사용자의 이용 패턴을 무시한 일방적 차단으로 민원이 발생합니다.", feedback: "오답입니다! 외부 기관은 건물 내부의 세부적인 실시간 기후나 사용자 특성을 세밀하게 맞춤 제어하기 어렵습니다." },
+                { text: "방마다 전원 차단용 차단기를 수동으로 제어할 수 있는 거대한 아날로그 스위치 벽면판을 관리실에 설치한다.", isCorrect: false, status: "💥 인력 한계: 초 단위로 변화하는 수천 개의 밸브와 전선을 관리자 몇 명이 수동으로 대처하는 것은 불가능합니다.", feedback: "오답입니다! 아날로그 수동 스위치 방식은 복잡한 현대 친환경 건물의 유기적인 에너지 연동을 감당할 수 없습니다." }
+            ]
+        },
+        {
+            theme: "외부 전력망 연동 (스마트 그리드)",
+            part: "circuit-smart",
+            question: "[난이도 ⭐⭐⭐⭐⭐] 🚨 [돌발 상황] 주변 도심 구역의 에어컨 폭주로 외부 도시 전력망이 과부하되어 대정전(블랙아웃) 위험이 왔습니다! 우리 건물의 대처는?",
+            isEmergency: true,
+            choices: [
+                { text: "도시 전력 통제소와 실시간으로 통신하여, 도시 망이 위험할 때 우리 건물의 비필수 설비 사용량을 스스로 즉시 낮춘다.", isCorrect: true, status: "🌐 스마트 그리드 서킷 결합: 도시 변전 인프라와 상생하는 녹색 전력망 연결선이 안정화되었습니다.", feedback: "정답입니다! 공급자와 소비자가 실시간 정보를 양방향 교환하여 전력 부족 위기를 유기적으로 극복하는 지능형 전력망 기술입니다." },
+                { text: "전력 정전 위기가 감지되는 순간, 우리 건물의 대용량 ESS 배터리에 충전되어 있던 전기를 외부로 전부 방출해 버린다.", isCorrect: false, status: "💥 전력 고갈: 우리 건물이 쓸 비상 에너지까지 모두 소진되어, 외부 망이 무너질 때 도미노로 함께 정전됩니다.", feedback: "오답입니다! 대비책 없이 에너지를 무조건 방출해 버리면 정작 우리 건물의 안전을 보장할 수 없게 됩니다." },
+                { text: "정전 위험이 오는 순간 외부 송전선어를 물리적으로 즉시 차단하고, 내부 비상용 디젤 발전기를 최대로 가동한다.", isCorrect: false, status: "💥 스파크 경보: 갑작스러운 차단으로 유도 전류 스파크가 일어나 지하 변전 기기 제어반 일부가 소실됩니다.", feedback: "오답입니다! 협의 없는 독단적 차단과 수동 비상 발전기 가동은 내부 소자 파손 및 인근 전력망의 연쇄 충격을 부를 수 있습니다." },
+                { text: "도시 전력망의 명령에 복종하여 건물 내의 비상 유도등과 엘리베이터를 포함한 모든 전원을 전면 소등 상태로 바꾼다.", isCorrect: false, status: "💥 안전 마비: 건물 내부 피난 유도 시스템이 꺼져 승객이 고립되고 안전 등급이 최하위로 추락합니다.", feedback: "오답입니다! 아무리 전력이 부족해도 생명 안전과 관련된 필수 비상 전력망까지 임의로 꺼서는 안 됩니다." }
+            ]
+        },
+        {
+            theme: "독립 전력망 (마이크로그리드)",
+            part: "circuit-micro",
+            question: "[난이도 ⭐⭐⭐⭐⭐] 🚨 [위기 심화] 낙뢰 타격으로 도시 메인 변전소가 폭발해 외부 송전이 완전히 끊겼습니다! 외부 도움 없이 홀로 자립해야 합니다.",
+            isEmergency: true,
+            choices: [
+                { text: "외부 전력망 연결 스위치를 완전히 격리하고, 자체 태양광 발전과 ESS 내부 에너지만으로 순환하는 자립 모드를 가동한다.", isCorrect: true, status: "⚡ 마이크로그리드 가동: 하단 서킷이 보라색 독립 자립 회로망으로 변환되어 외부와 분리 운영됩니다.", feedback: "정답입니다! 거대 전력망에서 떨어져 나와 소규모 구역 스스로 전기를 완벽하게 생산, 저장, 소비하는 독립형 전력망인 '마이크로그리드'입니다." },
+                { text: "주변의 정전된 다른 건물 기계실을 향해 수 킬로미터에 달하는 비상 연장 케이블을 수동으로 던져 전기를 끌어온다.", isCorrect: false, status: "💥 연결 실패: 가설 도중 과전압 지락 사고가 일어나 기계 장비 제어반이 일부 타버렸습니다.", feedback: "오답입니다! 재난 상황에서 다른 정전 구역과 물리적 케이블을 수동 연결하는 것은 불가능하며 규정상 엄격히 금지됩니다." },
+                { text: "외부 전기가 복구될 때까지 옥상 태양광 패널의 전압 제한 장치를 해제하여 일반 효율의 3배 이상으로 과부하 발전을 시킨다.", isCorrect: false, status: "💥 패널 소실: 과도한 전압 상승으로 인해 태양광 인버터 소자가 타버려 발전 기능이 완전히 상실됩니다.", feedback: "오답입니다! 태양광 패널은 물리적 햇빛 양에 의존하므로 강제로 성능을 과부하하면 장비가 타서 영구 파손됩니다." },
+                { text: "에너지 아껴 쓰기 모드를 발동하고, 메인 망이 복구될 때까지 건물 내 모든 공조기와 환기 장치를 수동 잠금한다.", isCorrect: false, status: "💥 질식 경보: 외부 환기가 차단된 상태에서 내부 열기와 이산화탄소가 쌓여 재실자 전원이 대피합니다.", feedback: "오답입니다! 단순 차단 및 버티기 방식은 실내 환경을 악화시켜 건물의 기능을 완전히 상실하게 만듭니다." }
+            ]
+        },
+        {
+            theme: "최상위 통합 제어 (AI 기술)",
+            part: "ai",
+            question: "[난이도 ⭐⭐⭐⭐⭐] 폭염, 게릴라성 폭우 등 복합 기후 재난이 동시에 들이닥쳐 수만 개 센서 데이터가 폭주합니다. 최후의 마스터 제어법은?",
+            choices: [
+                { text: "건물 내부의 노련한 기계실 베테랑 요원 10명을 상황실에 비상 소집하여 수동 매뉴얼대로 무전 제어를 지시한다.", isCorrect: false, status: "💥 연산 지연: 인간의 판단 속도 한계로 밸브 제어 타이밍을 놓쳐 지하 인프라가 일시 침수됩니다.", feedback: "오답입니다! 초 단위로 쏟아지는 수만 개의 빌딩 사물인터넷(IoT) 빅데이터 정보를 인간의 손으로 실시간 대처하는 것은 불가능합니다." },
+                { text: "기존에 컴퓨터에 입력해 두었던 규칙(예: 온도 26도 이상이면 에어컨 가동)에 따라 기계적으로 시스템을 돌린다.", isCorrect: false, status: "💥 제어 충돌: 갑작스러운 기상 격변 속에서 고정된 규칙들이 서로 충돌해 시스템 에러가 발생합니다.", feedback: "오답입니다! 단순한 고정 규칙(Rule-base) 제어는 여러 재난이 겹치는 복합적이고 유동적인 상황에 유연하게 대응하지 못합니다." },
+                { text: "수년간 축적된 건물 에너지 데이터와 실시간 기상 스트림 데이터를 학습하여 1초 뒤의 전력 흐름을 예측 제어하는 연산 코어를 전개한다.", isCorrect: true, status: "🚀 하이퍼 AI 코어 실체화: 건물 중심부에 녹색 자율 제어용 홀로그램 코어가 완전히 장착되었습니다!", feedback: "정답입니다! 축적된 빅데이터와 환경 변수를 딥러닝으로 분석해 에너지 소모를 초 단위로 선제 예측하는 '인공지능(AI) 기술'만이 최고 등급의 빌딩을 완성합니다." },
+                { text: "인터넷망을 통해 전 세계 친환경 건축 논문과 학술 자료를 실시간으로 검색해 가장 유사한 해결책을 화면에 출력한다.", isCorrect: false, status: "💥 타임 아웃: 자료를 검색하고 읽어오는 동안 이미 과부하가 발생해 메인 변전실의 서킷 브레이커가 차단됩니다.", feedback: "오답입니다! 실시간 재난 제어 상황에서 텍스트 기반 자료 검색 엔진은 연산 속도가 너무 느려 아무런 도움이 되지 않습니다." }
+            ]
+        }
+    ];
+
+    let currentIndex = 0;
+    let score = 0;
+
+    const quizScreen = document.getElementById('quiz-screen');
+    const resultScreen = document.getElementById('result-screen');
+    const visualPanel = document.getElementById('visual-panel');
+    const themeTitle = document.getElementById('theme-title');
+    const progressText = document.getElementById('progress');
+    const emergencyBanner = document.getElementById('emergency-banner');
+    const questionText = document.getElementById('question-text');
+    const choicesContainer = document.getElementById('choices-container');
+    const feedbackArea = document.getElementById('feedback-area');
+    const feedbackTitle = document.getElementById('feedback-title');
+    const feedbackDesc = document.getElementById('feedback-desc');
+    
+    const mainTower = document.getElementById('main-tower');
+    const pFacade = document.getElementById('p-facade');
+    const pLouvers = document.getElementById('p-louvers');
+    const pBipv = document.getElementById('p-bipv');
+    const pCircuit = document.getElementById('p-circuit');
+    const pEss = document.getElementById('p-ess');
+    const pAi = document.getElementById('p-ai');
+    const pBurn = document.getElementById('p-burn');
+    const statusDisplay = document.getElementById('building-status-display');
+
+    function startGame() {
+        currentIndex = 0;
+        score = 0;
+        quizScreen.style.display = 'flex';
+        visualPanel.style.display = 'flex';
+        resultScreen.style.display = 'none';
+        
+        pFacade.className = "part-facade";
+        pLouvers.className = "part-louvers";
+        pBipv.className = "part-bipv";
+        pCircuit.className = "part-circuit";
+        pEss.className = "part-ess";
+        pAi.className = "part-ai-core";
+        pBurn.className = "part-burn";
+        mainTower.style.borderColor = "rgba(0, 240, 255, 0.3)";
+        mainTower.style.boxShadow = "0 0 15px rgba(0, 240, 255, 0.1)";
+        
+        document.body.classList.remove('emergency-mode');
+        statusDisplay.innerHTML = "인프라 코어: <span style='color:#00f0ff;'>[기본 골조 프로토타입]</span> 시스템 회로 설계 준비 완료.";
+
+        loadQuestion();
+    }
+
+    function loadQuestion() {
+        feedbackArea.style.display = 'none';
+        const data = quizData[currentIndex];
+        
+        themeTitle.innerText = `PHASE ${currentIndex + 1 < 10 ? '0' + (currentIndex + 1) : currentIndex + 1}: ${data.theme}`;
+        progressText.innerText = `PROCESS LOG: ${currentIndex + 1} / ${quizData.length}`;
+        
+        if(data.isEmergency) {
+            document.body.classList.add('emergency-mode');
+            emergencyBanner.style.display = 'block';
+            emergencyBanner.innerText = `🚨 SYSTEM CRITICAL: 외부 전력망 격리 시뮬레이션 돌입`;
+            questionText.classList.add('emergency-bar');
+        } else {
+            document.body.classList.remove('emergency-mode');
+            emergencyBanner.style.display = 'none';
+            questionText.classList.remove('emergency-bar');
+        }
+
+        questionText.innerText = data.question;
+        choicesContainer.innerHTML = '';
+
+        data.choices.forEach((choice, index) => {
+            const btn = document.createElement('button');
+            btn.className = 'choice-btn';
+            btn.innerHTML = `<span style="color:#00f0ff; font-family:'Orbitron'; font-size:10px; margin-right:6px;">[SYS-0${index+1}]</span> ` + choice.text;
+            btn.onclick = () => evaluateChoice(choice, data.part);
+            choicesContainer.appendChild(btn);
+        });
+    }
+
+    function evaluateChoice(choice, partType) {
+        const buttons = choicesContainer.getElementsByTagName('button');
+        for (let i = 0; i < buttons.length; i++) { 
+            buttons[i].disabled = true; 
+        }
+
+        statusDisplay.innerText = choice.status;
+
+        let targetEl = null;
+        if(partType === 'facade') targetEl = pFacade;
+        else if(partType === 'louvers') targetEl = pLouvers;
+        else if(partType === 'bipv') targetEl = pBipv;
+        else if(partType === 'ess') targetEl = pEss;
+        else if(partType === 'ai') targetEl = pAi;
+        else if(partType.startsWith('circuit')) targetEl = pCircuit;
+
+        if(choice.isCorrect) {
+            score += 9;
+            if(currentIndex === quizData.length - 1) score += 1; 
+            
+            feedbackTitle.innerText = "✔ 무결성 검증 완료: 아키텍처 파츠 가동 성공";
+            feedbackTitle.style.color = "#00ff96";
+            
+            if(targetEl) targetEl.classList.remove('failed');
+            
+            if(partType === 'facade') pFacade.classList.add('installed');
+            if(partType === 'louvers') pLouvers.classList.add('installed');
+            if(partType === 'bipv') pBipv.classList.add('installed');
+            if(partType === 'ess') pEss.classList.add('installed');
+            if(partType === 'ai') pAi.classList.add('installed');
+            if(partType === 'circuit-smart') pCircuit.classList.add('installed-smart');
+            if(partType === 'circuit-micro') pCircuit.classList.add('installed-micro');
+            
+            mainTower.style.borderColor = "#00ff96";
+            mainTower.style.boxShadow = "0 0 30px rgba(0, 255, 150, 0.4)";
+        } else {
+            feedbackTitle.innerText = "❌ 무결성 검증 실패: 시스템 내부 스파크 경고";
+            feedbackTitle.style.color = "#ff0055";
+            
+            pBurn.classList.add('active'); 
+            mainTower.style.borderColor = "#ff0055";
+            mainTower.style.boxShadow = "0 0 30px rgba(255, 0, 85, 0.5)";
+
+            if(targetEl) {
+                targetEl.classList.remove('installed', 'installed-smart', 'installed-micro'); 
+                targetEl.classList.add('failed');
+            }
+        }
+
+        feedbackDesc.innerText = choice.feedback;
+        feedbackArea.style.display = 'block';
+        
+        // 구형 및 신형 iOS Safari 대응 예외 스크롤 처리
+        try {
+            feedbackArea.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+        } catch (e) {
+            feedbackArea.scrollIntoView(false);
+        }
+    }
+
+    function nextQuestion() {
+        pBurn.classList.remove('active');
+        mainTower.style.borderColor = "rgba(0, 240, 255, 0.3)";
+        currentIndex++;
+        if(currentIndex < quizData.length) {
+            loadQuestion();
+        } else {
+            showResult();
+        }
+    }
+
+    function showResult() {
+        quizScreen.style.display = 'none';
+        visualPanel.style.display = 'none';
+        resultScreen.style.display = 'block';
+        document.body.classList.remove('emergency-mode');
+        
+        if(score > 100) score = 100;
+        document.getElementById('final-score').innerText = `${score}점`;
+        
+        let msg = "";
+        
+        if (score === 100) {
+            msg = "[엔딩 등급: A+ 마스터 하이퍼 에코 아키텍트]\n\n완벽 그 자체입니다! 모든 친환경 하드웨어와 지능형 소프트웨어망을 한 오차도 없이 맞물려 결합했습니다. 당신이 빌드한 이 타워는 외부 도시가 대정전으로 마비되더라도 독립 마이크로그리드를 발동하여 100% 자생하는 인류 역사상 가장 강력한 녹색 요새로 남을 것입니다.";
+        } else if (score >= 90) {
+            msg = "[엔딩 등급: A 지능형 탄소 제로 아크로폴리스]\n\n경이로운 감각입니다! 가변형 차양막, BIPV 외벽, 고밀도 친환경 배터리 저장고에 이어 핵심 AI 예측 연산 장치까지 훌륭하게 동기화해 냈습니다. 에너지 효율이 극대화되어 완벽한 탄소 중립을 눈앞에 둔 최고 수준의 에코 빌딩입니다.";
+        } else if (score >= 70) {
+            msg = "[엔딩 등급: B 에코 인프라 융합 타워]\n\n훌륭한 설계입니다. 비록 몇 차례 설계 회로에 왜곡 스파크가 튀긴 했지만, 친환경 배터리 소재(ESS)와 BEMS 통합 관리 모듈이 뼈대를 탄탄히 지탱해주고 있습니다. 평시에는 매우 뛰어난 자체 에너지 자립 능력을 보여주는 우수한 건물입니다.";
+        } else if (score >= 60) {
+            msg = "[엔딩 등급: C 하이브리드 과도기형 빌딩]\n\n턱걸이로 결합 공정을 통과한 과도기형 빌딩입니다. 기본 외벽 자재나 광학 시스템 설치 단계에서 오답을 선택하여 에너지가 곳곳에서 미세하게 누수되고 있습니다. 기본적인 자립 작동은 간신히 유지되나 극한의 기후 위기 시 외부 그리드에 전적으로 의존해야 합니다.";
+        } else {
+            msg = "[엔딩 등급: F 디스토피아 탄소 유출 콘크리트 미로]\n\n설계 파멸 단계입니다. 빌딩 인프라 공정마다 위험한 장치 오류(통유리 차단 밀봉, 아날로그 수동 스위치 고집 등)를 반복 장착하는 바람에, 건물 전반에 과열 화재 스파크가 발생하고 시스템이 멈췄습니다. 녹색도시 관리국으로부터 강제 가동 정지 명령이 내려졌으니, 처음부터 회로를 다시 조립하십시오.";
+        }
+        
+        document.getElementById('result-message').innerText = msg;
+    }
+
+    startGame();
+</script>
+
+</body>
+</html>
